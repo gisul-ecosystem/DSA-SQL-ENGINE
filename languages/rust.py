@@ -20,7 +20,8 @@ from execution.exceptions import CompileError, RuntimeExecutionError
 from execution.process import run_wrapper
 from execution.sandbox_paths import build_host_temp_dir, get_sandbox_roots
 from execution import container_pool
-from execution.docker_semaphore import docker_run_semaphore, compile_semaphore
+from execution.docker_semaphore import docker_run_semaphore
+from jobqueue.fair_share import compile_turn
 
 from .rust_wrapper import (
     LIST_NODE_DEFINITION,
@@ -118,7 +119,7 @@ directory = "{self.VENDORED_SOURCE_DIR}"
             "--target-dir", self.SHARED_TARGET_DIR,
         ]
 
-        async with compile_semaphore():
+        async with compile_turn("rust"):
             proc = await asyncio.create_subprocess_exec(*compile_cmd, stdout=PIPE, stderr=PIPE)
             try:
                 stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=COMPILATION_TIMEOUT_SECONDS)
