@@ -19,15 +19,14 @@ import time
 
 from prometheus_client import start_http_server
 
-from jobqueue.redis_client import get_redis
 from jobqueue.job import (
     JOB_MAX_AGE,
     LANGUAGE_QUEUES,
     mark_done,
     mark_running,
     queue_depths,
-    queue_keys_for_languages,
 )
+from jobqueue.fair_share import next_job, running
 from execution.pipeline import ExecutionPipeline
 from execution.container_pool import reaper_loop, ensure_pool_target
 from config.limits import (
@@ -165,21 +164,19 @@ async def _process(job_data: str) -> None:
 
 async def _slot(slot_id: int) -> None:
     """
-    One async worker slot.  Loops forever pulling one job at a time from Redis
-    until the shutdown flag is set and the queue is drained.
+    One async worker slot.  Loops until the shutdown flag is set, running one job
+    at a time. Which job comes next is decided in jobqueue/fair_share.py.
     """
-    r = get_redis()
-    queue_keys = queue_keys_for_languages(WORKER_LANGUAGES)
     log.info("Worker slot ready", extra={"operation": "slot_ready"})
 
     while not _shutdown:
         try:
-            item = await r.brpop(queue_keys, timeout=BRPOP_TIMEOUT)
+            item = await next_job(WORKER_LANGUAGES, timeout=BRPOP_TIMEOUT)
         except Exception as e:
-            metrics.worker_errors_total.labels("brpop", type(e).__name__).inc()
+            metrics.worker_errors_total.labels("next_job", type(e).__name__).inc()
             log.error(
                 "Worker Redis error, retrying",
-                extra={"operation": "brpop", "error_type": type(e).__name__},
+                extra={"operation": "next_job", "error_type": type(e).__name__},
             )
             await asyncio.sleep(1)
             continue
@@ -188,8 +185,9 @@ async def _slot(slot_id: int) -> None:
             # Timeout — loop back and check _shutdown
             continue
 
-        _, job_data = item
-        await _process(job_data)
+        token, job_data = item
+        async with running(token):
+            await _process(job_data)
 
     log.info("Worker slot exited", extra={"operation": "slot_exit"})
 

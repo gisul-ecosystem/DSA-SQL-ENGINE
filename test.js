@@ -2,7 +2,7 @@ import http from "k6/http";
 import { check, sleep } from "k6";
 import { Trend, Counter, Rate } from "k6/metrics";
 
-const BASE_URL = __ENV.BASE_URL || "http://103.173.99.217:8000";
+const BASE_URL = __ENV.BASE_URL || "http://103.99.38.225:8900";
 
 const latency = new Trend("cpp_latency_ms", true);
 const verdictAccepted = new Counter("verdict_accepted");

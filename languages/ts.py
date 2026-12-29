@@ -14,7 +14,8 @@ from execution.sandbox_paths import (
     get_sandbox_roots,
 )
 from execution import container_pool
-from execution.docker_semaphore import docker_run_semaphore, compile_semaphore
+from execution.docker_semaphore import docker_run_semaphore
+from jobqueue.fair_share import compile_turn
 
 from config.limits import CONTAINER_CLI
 from config.limits import (
@@ -93,7 +94,7 @@ class TypeScriptExecutor(BaseExecutor):
             "--skipLibCheck",
         ]
 
-        async with compile_semaphore():
+        async with compile_turn("typescript"):
             proc = await asyncio.create_subprocess_exec(*compile_cmd, stdout=PIPE, stderr=PIPE)
             try:
                 stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=TS_COMPILE_TIMEOUT_SECONDS)

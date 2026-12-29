@@ -1,14 +1,11 @@
 """
-Cross-process semaphores for limiting simultaneous Docker operations.
+Cross-process semaphore for limiting simultaneous container starts.
 
-Both use a Redis list as a counting semaphore shared across all worker processes:
+Uses a Redis list as a counting semaphore shared across all worker processes:
 - BRPOP to acquire a slot (blocks if none available)
 - LPUSH to release a slot
 
-docker_run_semaphore  — gates cold container spinups (podman run -d).
-compile_semaphore     — gates compiler invocations (g++, javac, rustc, etc.).
-                        Limits concurrent compilers to ~CPU core count so each
-                        compile gets meaningful CPU time instead of thrashing.
+Compile turns are shared between languages instead: see jobqueue/fair_share.py.
 """
 
 import logging
@@ -16,13 +13,12 @@ import time
 from contextlib import asynccontextmanager
 
 from jobqueue.redis_client import get_redis
-from config.limits import DOCKER_RUN_CONCURRENCY, COMPILE_CONCURRENCY
+from config.limits import DOCKER_RUN_CONCURRENCY
 from observability import metrics
 
 log = logging.getLogger(__name__)
 
-_RUN_KEY     = "docker_run_semaphore"
-_COMPILE_KEY = "compile_semaphore"
+_RUN_KEY = "docker_run_semaphore"
 _ACQUIRE_TIMEOUT = 120  # seconds
 
 
@@ -60,5 +56,4 @@ def _make_semaphore(key: str, concurrency: int):
     return _semaphore
 
 
-docker_run_semaphore = _make_semaphore(_RUN_KEY,     DOCKER_RUN_CONCURRENCY)
-compile_semaphore    = _make_semaphore(_COMPILE_KEY, COMPILE_CONCURRENCY)
+docker_run_semaphore = _make_semaphore(_RUN_KEY, DOCKER_RUN_CONCURRENCY)
